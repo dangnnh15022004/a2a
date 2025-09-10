@@ -12,7 +12,8 @@ import os
 import shutil
 from contextlib import asynccontextmanager
 
-logging.basicConfig(filename='app.log', level=logging.INFO)
+LOG_PATH = os.path.join(os.path.dirname(__file__), 'app.log')
+logging.basicConfig(filename=LOG_PATH, level=logging.INFO)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -55,11 +56,7 @@ async def chat_with_agentic_rag(query_input: QueryInput):
         # Include tool_used when non-empty
         if tools_used:
             response["tool_used"] = tools_used
-        # If RAG used, attach top-1 retrieval snippet to represent retrieval
-        if any(t == "rag_retrieval" for t in tools_used):
-            snippets = result.get("snippets") or []
-            if snippets:
-                response["retrieval"] = snippets[0]
+        # RAG retrieval completed successfully
         return response
         
     except Exception as e:

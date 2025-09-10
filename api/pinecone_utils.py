@@ -33,59 +33,40 @@ embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-
 index_name = os.getenv("PINECONE_INDEX_NAME", "rag")
 
 # Kiểm tra và tạo index nếu chưa tồn tại
-try:
-    if index_name not in pc.list_indexes().names():
-        pc.create_index(
-            name=index_name,
-            dimension=384,  # Dimension cho all-MiniLM-L6-v2
-            metric="cosine",
-            spec=ServerlessSpec(
-                cloud="aws",
-                region="us-east-1"
-            )
+if index_name not in pc.list_indexes().names():
+    pc.create_index(
+        name=index_name,
+        dimension=384,  # Dimension cho all-MiniLM-L6-v2
+        metric="cosine",
+        spec=ServerlessSpec(
+            cloud="aws",
+            region="us-east-1"
         )
-        print(f"Index '{index_name}' đã được tạo.")
-    else:
-        print(f"Index '{index_name}' đã tồn tại.")
-except Exception as e:
-    print(f"Error khi tạo index: {e}")
+    )
+    print(f"Index '{index_name}' đã được tạo.")
+else:
+    print(f"Index '{index_name}' đã tồn tại.")
 
 # Khởi tạo vectorstore sau khi đảm bảo index đã tồn tại
-try:
-    vectorstore = PineconeVectorStore(
-        index_name=index_name,
-        embedding=embeddings
-    )
-    print(f"Vectorstore đã được khởi tạo với index '{index_name}'")
-except Exception as e:
-    print(f"Error khi khởi tạo vectorstore: {e}")
-    vectorstore = None
+vectorstore = PineconeVectorStore(
+    index_name=index_name,
+    embedding=embeddings
+)
+print(f"Vectorstore đã được khởi tạo với index '{index_name}'")
 
 # 2) SEMANTIC CHUNKING
 from langchain_experimental.text_splitter import SemanticChunker
 
 def build_semantic_chunker():
-    """Khởi tạo SemanticChunker với tham số an toàn.
-
-    - Nhánh 1: phiên bản mới (keyword-only args)
-    - Nhánh 2: phiên bản cũ (positional args) để tránh lỗi tương thích.
-    """
-    try:
-        return SemanticChunker(
-            embeddings=embeddings,
-            buffer_size=5,
-            breakpoint_threshold_type="gradient",
-            breakpoint_threshold_amount=0.75,
-            sentence_split_regex=r"(?<=[.!?])\s+(?!\d+\.\s)",
-            min_chunk_size=512,
-        )
-    except TypeError:
-        return SemanticChunker(
-            embeddings,
-            breakpoint_threshold_type="percentile",
-            breakpoint_threshold_amount=95,
-            buffer_size=1,
-        )
+    """Khởi tạo SemanticChunker với tham số an toàn."""
+    return SemanticChunker(
+        embeddings=embeddings,
+        buffer_size=5,
+        breakpoint_threshold_type="gradient",
+        breakpoint_threshold_amount=0.75,
+        sentence_split_regex=r"(?<=[.!?])\s+(?!\d+\.\s)",
+        min_chunk_size=512,
+    )
 
 # Tạo splitter
 semantic_chunker = build_semantic_chunker()
@@ -93,46 +74,34 @@ semantic_chunker = build_semantic_chunker()
 # 3) LOAD & SPLIT TÀI LIỆU (dùng semantic)
 def load_and_split_document(file_path: str) -> List[Document]:
     """Load 1 file rồi tách thành các chunk ngữ nghĩa (Document)."""
-    try:
-        if file_path.endswith('.pdf'):
-            # Ưu tiên PyMuPDF (tốt về layout/spacing), fallback PDFPlumber, cuối cùng PyPDF
-            loader = None
-            try:
-                loader = PyMuPDFLoader(file_path)
-            except Exception:
-                try:
-                    loader = PDFPlumberLoader(file_path)
-                except Exception:
-                    loader = PyPDFLoader(file_path)
-        elif file_path.endswith('.docx'):
-            loader = Docx2txtLoader(file_path)
-        elif file_path.endswith('.html'):
-            loader = UnstructuredHTMLLoader(file_path)
-        else:
-            raise ValueError(f"Loại tệp không hỗ trợ: {file_path}")
+    if file_path.endswith('.pdf'):
+        # Sử dụng PyMuPDF (tốt về layout/spacing)
+        loader = PyMuPDFLoader(file_path)
+    elif file_path.endswith('.docx'):
+        loader = Docx2txtLoader(file_path)
+    elif file_path.endswith('.html'):
+        loader = UnstructuredHTMLLoader(file_path)
+    else:
+        raise ValueError(f"Loại tệp không hỗ trợ: {file_path}")
 
-        documents = loader.load()
+    documents = loader.load()
 
-        # Sử dụng semantic chunking
-        splits: List[Document] = []
-        for doc in documents:
-            # Làm sạch text trước khi chunk để tránh dính chữ khi trích xuất từ PDF
-            cleaned_text = _clean_text(doc.page_content)
-            text_chunks = semantic_chunker.split_text(cleaned_text)
-            for i, chunk in enumerate(text_chunks):
-                new_doc = Document(
-                    page_content=chunk.strip(),
-                    metadata={**(doc.metadata or {}), "chunk_index": i, "chunk_method": "semantic"}
-                )
-                splits.append(new_doc)
+    # Sử dụng semantic chunking
+    splits: List[Document] = []
+    for doc in documents:
+        # Làm sạch text trước khi chunk để tránh dính chữ khi trích xuất từ PDF
+        cleaned_text = _clean_text(doc.page_content)
+        text_chunks = semantic_chunker.split_text(cleaned_text)
+        for i, chunk in enumerate(text_chunks):
+            new_doc = Document(
+                page_content=chunk.strip(),
+                metadata={**(doc.metadata or {}), "chunk_index": i, "chunk_method": "semantic"}
+            )
+            splits.append(new_doc)
 
-        # Loại bỏ chunk rỗng nếu có
-        splits = [d for d in splits if d.page_content]
-        return splits
-
-    except Exception as e:
-        print(f"Error khi tải và chia tài liệu: {e}")
-        return []
+    # Loại bỏ chunk rỗng nếu có
+    splits = [d for d in splits if d.page_content]
+    return splits
 
 def _clean_text(text: str) -> str:
     """Chuẩn hóa và làm sạch text từ PDF để hạn chế lỗi dính chữ.
@@ -226,17 +195,17 @@ def _normalize_metadata(raw_meta: dict, file_path: str, file_id: int, chunk_inde
             meta[k] = raw_meta[k]
 
     # Chuẩn hóa kiểu dữ liệu
-    try:
-        if 'page' in meta:
+    if 'page' in meta:
+        try:
             meta['page'] = int(meta['page'])
-    except Exception:
-        meta.pop('page', None)
+        except (ValueError, TypeError):
+            meta.pop('page', None)
 
-    try:
-        if 'total_pages' in meta:
+    if 'total_pages' in meta:
+        try:
             meta['total_pages'] = int(meta['total_pages'])
-    except Exception:
-        meta.pop('total_pages', None)
+        except (ValueError, TypeError):
+            meta.pop('total_pages', None)
 
     # Bổ sung các trường chuẩn
     meta['source'] = os.path.basename(file_path)
