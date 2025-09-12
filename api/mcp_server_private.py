@@ -1,7 +1,7 @@
 from mcp.server.fastmcp import FastMCP
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
-from pinecone_utils import vectorstore
+from pinecone_utils import get_vectorstore
 import os
 
 load_dotenv()
@@ -58,13 +58,13 @@ async def vector_search(query: str, chat_history: list | None = None, top_k: int
         resp = llm.invoke(prompt)
         effective_query = getattr(resp, "content", str(resp)).strip()
         effective_query = effective_query.strip('`').splitlines()[0].strip()
-        print(f"MCP Query expansion: '{query}' -> '{effective_query}'")
     except Exception:
         effective_query = query
-        print(f"MCP Query expansion failed, using original: '{query}'")
 
     k = int(top_k) if isinstance(top_k, int) and top_k > 0 else 2
     try:
+        # Lazy initialization of vectorstore
+        vectorstore = get_vectorstore()
         retriever = vectorstore.as_retriever(search_type="similarity", search_kwargs={"k": k})
         try:
             docs = retriever.invoke(effective_query)
@@ -83,12 +83,10 @@ async def vector_search(query: str, chat_history: list | None = None, top_k: int
     joined = "\n\n".join(contents)
     context = joined[:8000]
     
-    print(f"MCP Vector search found {len(contents)} documents")
-    print(f"MCP Context preview: {context[:200]}...")
+    # Retrieval summary suppressed in production
 
     return {"effective_query": effective_query, "context": context}
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")
-
 

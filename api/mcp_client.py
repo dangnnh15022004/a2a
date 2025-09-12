@@ -1,4 +1,4 @@
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 import asyncio
 from contextlib import AsyncExitStack
 import json
@@ -14,6 +14,7 @@ class MCPClient:
         self.exit_stack = AsyncExitStack()
         self.tools = []
         self.resources = []
+        self._discovered = False
 
     # connect to the MCP server
     async def connect_to_server(self, server_script_path: str = "mcp_server.py"):
@@ -38,22 +39,22 @@ class MCPClient:
 
             print("Connected to MCP server")
 
-            # Fetch tools and resources concurrently (inline)
+            # Optionally prefetch (not required). Keep minimal state.
             tools_result, resources_result = await asyncio.gather(
-                self.session.list_tools(),
-                self.session.list_resources(),
+                self.session.list_tools(), self.session.list_resources()
             )
             self.tools = [
-                {
-                    "name": t.name,
-                    "description": t.description,
-                    "input_schema": t.inputSchema,
-                }
+                {"name": t.name, "description": t.description, "input_schema": t.inputSchema}
                 for t in tools_result.tools
             ]
             self.resources = [str(getattr(r, "uri", r)) for r in resources_result.resources]
-            print(f"Available tools: {[tool['name'] for tool in self.tools]}")
-            print(f"Available resources: {self.resources}")
+            self._discovered = True
+            # Debug: show discovered capabilities (like before)
+            try:
+                print(f"Available tools: {[tool['name'] for tool in self.tools]}")
+                print(f"Available resources: {self.resources}")
+            except Exception:
+                pass
 
             return True
 
@@ -61,21 +62,13 @@ class MCPClient:
             print(f"Error connecting to MCP server: {e}")
             raise
 
-    async def get_mcp_tools(self):
-        try:
-            response = await self.session.list_tools()
-            return response.tools
-        except Exception as e:
-            print(f"Error getting MCP tools: {e}")
-            raise
+    async def list_tools(self):
+        response = await self.session.list_tools()
+        return response.tools
 
-    async def get_mcp_resources(self):
-        try:
-            response = await self.session.list_resources()
-            return response.resources
-        except Exception as e:
-            print(f"Error getting MCP resources: {e}")
-            raise
+    async def list_resources(self):
+        response = await self.session.list_resources()
+        return response.resources
 
     async def get_resource(self, uri: str) -> Any:
         """Get a resource by URI and return its content directly."""

@@ -6,6 +6,7 @@ from pinecone_utils import index_document_to_pinecone, delete_doc_from_pinecone
 import os
 import uuid
 import logging
+import json
 from langchain_groq import ChatGroq
 from fastapi import UploadFile, File, HTTPException
 import os
@@ -59,8 +60,14 @@ async def chat_with_agentic_rag(query_input: QueryInput):
         # RAG retrieval completed successfully
         return response
         
+    except ValueError as e:
+        logging.error(f"Validation error: {e}")
+        raise HTTPException(status_code=400, detail=f"Invalid request: {e}")
+    except json.JSONDecodeError as e:
+        logging.error(f"JSON parsing error: {e}")
+        raise HTTPException(status_code=500, detail=f"JSON parsing error: {e}")
     except Exception as e:
-        logging.error(f"MCP pipeline error: {e}")
+        logging.error(f"MCP pipeline error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"MCP pipeline error: {e}")
 
 @app.post("/upload-doc")

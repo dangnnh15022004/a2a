@@ -23,36 +23,74 @@ from pinecone import Pinecone, ServerlessSpec
 import re
 import unicodedata
 
-# 1) ENV & PINECONE SETUP
+# 1) ENV & PINECONE SETUP - Lazy initialization
 load_dotenv()
 
-pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
+# Global variables for lazy initialization
+_pc = None
+_embeddings = None
+_vectorstore = None
+_index_name = None
 
-# Khởi tạo embeddings và vector store
-embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-index_name = os.getenv("PINECONE_INDEX_NAME", "rag")
+def _get_pinecone_client():
+    """Lazy initialization of Pinecone client."""
+    global _pc
+    if _pc is None:
+        _pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
+    return _pc
 
-# Kiểm tra và tạo index nếu chưa tồn tại
-if index_name not in pc.list_indexes().names():
-    pc.create_index(
-        name=index_name,
-        dimension=384,  # Dimension cho all-MiniLM-L6-v2
-        metric="cosine",
-        spec=ServerlessSpec(
-            cloud="aws",
-            region="us-east-1"
+def _get_embeddings():
+    """Lazy initialization of embeddings."""
+    global _embeddings
+    if _embeddings is None:
+        _embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
+    return _embeddings
+
+def _get_index_name():
+    """Get index name from environment."""
+    global _index_name
+    if _index_name is None:
+        _index_name = os.getenv("PINECONE_INDEX_NAME", "rag")
+    return _index_name
+
+def _ensure_index_exists():
+    """Ensure Pinecone index exists, create if needed."""
+    pc = _get_pinecone_client()
+    index_name = _get_index_name()
+    
+    if index_name not in pc.list_indexes().names():
+        pc.create_index(
+            name=index_name,
+            dimension=384,  # Dimension cho all-MiniLM-L6-v2
+            metric="cosine",
+            spec=ServerlessSpec(
+                cloud="aws",
+                region="us-east-1"
+            )
         )
-    )
-    print(f"Index '{index_name}' đã được tạo.")
-else:
-    print(f"Index '{index_name}' đã tồn tại.")
+        print(f"Index '{index_name}' đã được tạo.")
+    else:
+        print(f"Index '{index_name}' đã tồn tại.")
 
-# Khởi tạo vectorstore sau khi đảm bảo index đã tồn tại
-vectorstore = PineconeVectorStore(
-    index_name=index_name,
-    embedding=embeddings
-)
-print(f"Vectorstore đã được khởi tạo với index '{index_name}'")
+def _get_vectorstore():
+    """Lazy initialization of vectorstore."""
+    global _vectorstore
+    if _vectorstore is None:
+        # Ensure index exists first
+        _ensure_index_exists()
+        
+        # Initialize vectorstore
+        _vectorstore = PineconeVectorStore(
+            index_name=_get_index_name(),
+            embedding=_get_embeddings()
+        )
+        print(f"Vectorstore đã được khởi tạo với index '{_get_index_name()}'")
+    return _vectorstore
+
+# For backward compatibility
+def get_vectorstore():
+    """Public function to get vectorstore with lazy initialization."""
+    return _get_vectorstore()
 
 # 2) SEMANTIC CHUNKING
 from langchain_experimental.text_splitter import SemanticChunker
@@ -60,7 +98,7 @@ from langchain_experimental.text_splitter import SemanticChunker
 def build_semantic_chunker():
     """Khởi tạo SemanticChunker với tham số an toàn."""
     return SemanticChunker(
-        embeddings=embeddings,
+        embeddings=_get_embeddings(),
         buffer_size=5,
         breakpoint_threshold_type="gradient",
         breakpoint_threshold_amount=0.75,
@@ -68,8 +106,15 @@ def build_semantic_chunker():
         min_chunk_size=512,
     )
 
-# Tạo splitter
-semantic_chunker = build_semantic_chunker()
+# Lazy initialization of semantic chunker
+_semantic_chunker = None
+
+def _get_semantic_chunker():
+    """Lazy initialization of semantic chunker."""
+    global _semantic_chunker
+    if _semantic_chunker is None:
+        _semantic_chunker = build_semantic_chunker()
+    return _semantic_chunker
 
 # 3) LOAD & SPLIT TÀI LIỆU (dùng semantic)
 def load_and_split_document(file_path: str) -> List[Document]:
@@ -88,6 +133,7 @@ def load_and_split_document(file_path: str) -> List[Document]:
 
     # Sử dụng semantic chunking
     splits: List[Document] = []
+    semantic_chunker = _get_semantic_chunker()
     for doc in documents:
         # Làm sạch text trước khi chunk để tránh dính chữ khi trích xuất từ PDF
         cleaned_text = _clean_text(doc.page_content)
@@ -136,6 +182,7 @@ def _clean_text(text: str) -> str:
 # 4) INDEX / DELETE VỚI PINECONE
 def index_document_to_pinecone(file_path: str, file_id: int) -> bool:
     """Đọc → chunk → chuẩn hóa metadata → thêm vào Pinecone."""
+    vectorstore = _get_vectorstore()
     if vectorstore is None:
         print("Vectorstore chưa được khởi tạo.")
         return False
@@ -167,6 +214,7 @@ def delete_doc_from_pinecone(file_id: int) -> bool:
     """
     Xóa tài liệu từ Pinecone theo file_id.
     """
+    vectorstore = _get_vectorstore()
     if vectorstore is None:
         print("Vectorstore chưa được khởi tạo.")
         return False
