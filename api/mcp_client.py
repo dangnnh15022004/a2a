@@ -12,9 +12,6 @@ class MCPClient:
         # Initialize session and client objects
         self.session: Optional[ClientSession] = None
         self.exit_stack = AsyncExitStack()
-        self.tools = []
-        self.resources = []
-        self._discovered = False
 
     # connect to the MCP server
     async def connect_to_server(self, server_script_path: str = "mcp_server.py"):
@@ -38,23 +35,6 @@ class MCPClient:
             await self.session.initialize()
 
             print("Connected to MCP server")
-
-            # Optionally prefetch (not required). Keep minimal state.
-            tools_result, resources_result = await asyncio.gather(
-                self.session.list_tools(), self.session.list_resources()
-            )
-            self.tools = [
-                {"name": t.name, "description": t.description, "input_schema": t.inputSchema}
-                for t in tools_result.tools
-            ]
-            self.resources = [str(getattr(r, "uri", r)) for r in resources_result.resources]
-            self._discovered = True
-            # Debug: show discovered capabilities (like before)
-            try:
-                print(f"Available tools: {[tool['name'] for tool in self.tools]}")
-                print(f"Available resources: {self.resources}")
-            except Exception:
-                pass
 
             return True
 
