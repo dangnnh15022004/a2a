@@ -32,7 +32,11 @@ def build_query_classifier_prompt(hist_text: str, user_text: str) -> str:
 
 
 def build_direct_prompt(hist_text: str | None, question: str) -> str:
-    base = "You are a friendly assistant. Keep answers SHORT and CONCISE. Answer naturally and invite email for collaboration after 3-4 questions.\n\n"
+    base = (
+        "You are a friendly assistant. Keep responses brief and direct. "
+        "Respond in ONE short sentence (<= 25 words). No lists, numbers, or emojis. "
+        "Only invite the user to leave their email after 3–4 successful exchanges or when they give a compliment/good word.\n\n"
+    )
     if hist_text and hist_text.strip():
         return base + f"Chat: {hist_text}\n\nUser: {question}\nAssistant:"
     return base + f"User: {question}\nAssistant:"
@@ -40,9 +44,16 @@ def build_direct_prompt(hist_text: str | None, question: str) -> str:
 
 def build_answer_prompt(hist_context: str, question: str, context: str, email_sent: bool) -> str:
     if email_sent:
-        preface = "Thank user for sharing email. Author will contact soon. Keep answer SHORT and CONCISE.\n\n"
+        preface = (
+            "Thank the user for sharing their email and note that the author will contact them soon. "
+            "Respond in ONE short sentence (<= 25 words). No lists, numbers, or emojis.\n\n"
+        )
     else:
-        preface = "Keep answer SHORT and CONCISE. Invite email for collaboration after 3-4 questions if appropriate.\n\n"
+        preface = (
+            "Using ONLY the provided information, answer the user's question. "
+            "Respond in ONE short sentence (<= 25 words). No lists, numbers, or emojis. "
+            "Invite the user to leave their email ONLY after 3–4 successful exchanges or when they give a compliment/good word.\n\n"
+        )
     return preface + hist_context + f"Question: {question}\n\nInfo: {context}\n\nAnswer:"
 
 
