@@ -1,5 +1,5 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException
-from pydantic_models import QueryInput, QueryResponse, DocumentInfo, DeleteFileRequest
+from pydantic_models import QueryInput, DocumentInfo, DeleteFileRequest
 from agents.agent_manager_mcp import AgentManager
 from db_utils import insert_application_logs, get_chat_history, get_all_documents, insert_document_record, delete_document_record
 from pinecone_utils import index_document_to_pinecone, delete_doc_from_pinecone
@@ -7,7 +7,6 @@ import os
 import uuid
 import logging
 import json
-from langchain_groq import ChatGroq
 from fastapi import UploadFile, File, HTTPException
 import os
 import shutil

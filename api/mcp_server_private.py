@@ -1,65 +1,19 @@
 from mcp.server.fastmcp import FastMCP
 from dotenv import load_dotenv
-from langchain_groq import ChatGroq
 from pinecone_utils import get_vectorstore
 import os
 
 load_dotenv()
 
-# LLM for query expansion
-llm = ChatGroq(
-    groq_api_key=os.getenv("GROQ_API_KEY"),
-    model_name="openai/gpt-oss-20b",
-)
+# No LLM usage here; vector_search is a thin retrieval wrapper
 
 # Initialize Private MCP server
 mcp = FastMCP("rag-private-tools")
 
 @mcp.tool()
 async def vector_search(query: str, chat_history: list | None = None, top_k: int = 2):
-    """
-    History-aware single-query retrieval for private data.
-    Returns { "effective_query": str, "context": str }
-    """
-    lines: list[str] = []
-    if chat_history and isinstance(chat_history, list):
-        for m in chat_history:
-            try:
-                if isinstance(m, dict):
-                    role = m.get("role")
-                    content = m.get("content")
-                    if not role or not isinstance(content, str) or not content.strip():
-                        continue
-                    role_l = str(role).lower()
-                    if role_l in ("human", "user"):
-                        lines.append(f"User: {content}")
-                    elif role_l in ("ai", "assistant"):
-                        lines.append(f"Assistant: {content}")
-                elif isinstance(m, str):
-                    if m.strip():
-                        lines.append(f"User: {m}")
-            except Exception:
-                continue
-    hist_text = "\n".join(lines)
-
-    contextualize_q_system_prompt = (
-        "Given a chat history and the latest user question which might reference context in the chat history, "
-        "formulate a standalone question which can be understood without the chat history. "
-        "IMPORTANT: If the question contains pronouns like 'it', 'there', 'that company', resolve them using the chat history. "
-        "Do NOT answer the question, just reformulate it if needed and otherwise return it as is."
-    )
-    prompt = (
-        f"{contextualize_q_system_prompt}\n\n"
-        f"Chat History:\n{hist_text}\n\n"
-        f"User: {query}\n"
-        f"Standalone question:"
-    )
-    try:
-        resp = llm.invoke(prompt)
-        effective_query = getattr(resp, "content", str(resp)).strip()
-        effective_query = effective_query.strip('`').splitlines()[0].strip()
-    except Exception:
-        effective_query = query
+    """Vector search — similarity retrieval for private company documents."""
+    effective_query = query or ""
 
     k = int(top_k) if isinstance(top_k, int) and top_k > 0 else 2
     try:
@@ -83,8 +37,6 @@ async def vector_search(query: str, chat_history: list | None = None, top_k: int
     joined = "\n\n".join(contents)
     context = joined[:8000]
     
-    # Retrieval summary suppressed in production
-
     return {"effective_query": effective_query, "context": context}
 
 if __name__ == "__main__":

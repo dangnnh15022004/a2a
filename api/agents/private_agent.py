@@ -19,16 +19,50 @@ class PrivateAgent:
             model_name="openai/gpt-oss-20b",
         )
         self._init_lock = asyncio.Lock()
+        self._tools: List[str] = []
+        self._tool_desc: Dict[str, str] = {}
+        self._resources: List[str] = []
+        self._resource_desc: Dict[str, str] = {}
+        self._discovered = False
 
     async def initialize(self) -> None:
-        if self._mcp.session:
+        if self._mcp.session and self._discovered:
             return
         async with self._init_lock:
-            if self._mcp.session:
+            if self._mcp.session and self._discovered:
                 return
-            base_dir = os.path.dirname(os.path.dirname(__file__))
-            server_script = os.path.join(base_dir, "mcp_server_private.py")
-            await self._mcp.connect_to_server(server_script)
+            
+            # Connect to MCP server if not connected
+            if not self._mcp.session:
+                base_dir = os.path.dirname(os.path.dirname(__file__))
+                server_script = os.path.join(base_dir, "mcp_server_private.py")
+                await self._mcp.connect_to_server(server_script)
+            
+            # Discover tools/resources once
+            if not self._discovered:
+                tools_resp = await self._mcp.list_tools()
+                resources_resp = await self._mcp.list_resources()
+
+                # Tools
+                self._tools = []
+                self._tool_desc = {}
+                for t in tools_resp:
+                    name = getattr(t, "name", str(t))
+                    desc = getattr(t, "description", "") or ""
+                    self._tools.append(name)
+                    self._tool_desc[name] = desc
+
+                # Resources (none currently, but future-proof)
+                self._resources = []
+                self._resource_desc = {}
+                for r in resources_resp:
+                    uri = str(getattr(r, "uri", r))
+                    desc = getattr(r, "description", "") or ""
+                    if uri.startswith("resource://"):
+                        key = "resource:" + uri.split("resource://", 1)[1]
+                        self._resources.append(key)
+                        self._resource_desc[key] = desc
+                self._discovered = True
 
     async def process_query(self, question: str, chat_history: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         """Process query by selecting appropriate tool and executing it.
@@ -37,9 +71,8 @@ class PrivateAgent:
         """
         await self.initialize()
         
-        # Get available tools
-        tools_resp = await self._mcp.list_tools()
-        available_tools = [getattr(t, "name", str(t)) for t in tools_resp]
+        # Use tools + resources (resources are rare on private, but supported)
+        available_tools = self._tools + self._resources
         
         # Select appropriate tool based on query
         selected_tool = self._select_tool(question, available_tools)
@@ -56,9 +89,12 @@ class PrivateAgent:
         # Execute the selected tool
         result = await self._execute_tool(selected_tool, question, chat_history)
 
+        # Use LLM to generate human-readable answer
+        answer_text = self._generate_answer(selected_tool, result, question)
+        
         return {
             "tool_used": selected_tool,
-            "result": result,
+            "result": answer_text,
             "success": True
         }
 
@@ -67,12 +103,15 @@ class PrivateAgent:
         if not available_tools:
             return None
         
-        # Create a prompt for tool selection
+        # Create a prompt for tool selection, include descriptions for precision
         tools_json = json.dumps(available_tools)
+        desc_map = {**self._tool_desc, **self._resource_desc}
+        desc_json = json.dumps(desc_map, ensure_ascii=False)
         prompt = f"""You are a tool selection assistant for private knowledge management. 
 Given a user question and available tools, select the most appropriate tool.
 
 Available tools: {tools_json}
+Tool descriptions: {desc_json}
 
 User question: {question}
 
@@ -123,6 +162,35 @@ Selected tool:"""
                 return first.get("text", "")
             return str(first)
         return str(content)
+
+    def _generate_answer(self, tool: str, result: Any, question: str) -> str:
+        """Generate human-readable answer using LLM."""
+        if tool == "vector_search":
+            if isinstance(result, dict):
+                effective_query = result.get("effective_query", question)
+                context = result.get("context", "")
+                if context.strip():
+                    context_info = f"Search query: '{effective_query}'\nFound information: {context}"
+                else:
+                    context_info = f"Search query: '{effective_query}'\nNo relevant information found."
+            else:
+                context_info = f"Search result: {result}"
+        else:
+            context_info = str(result)
+        
+        # Use LLM to generate natural answer
+        prompt = f"""You are a helpful assistant. Answer the user's question using the provided information.
+
+Question: {question}
+Information: {context_info}
+
+Respond in ONE short sentence. Be natural and conversational.
+
+Answer:"""
+        
+        response = self._llm.invoke(prompt)
+        answer = getattr(response, "content", str(response))
+        return str(answer).strip()
 
     async def cleanup(self) -> None:
         if self._mcp:

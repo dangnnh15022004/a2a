@@ -11,7 +11,7 @@ mcp = FastMCP("rag-public-tools")
 
 @mcp.tool()
 async def calculator(expression: str):
-    """Evaluate +, -, *, / expressions (expects an expression string)."""
+    """Calculator — evaluate simple arithmetic expressions (+,-,*,/,parentheses)."""
     safe_pattern = re.compile(r"^[\s\d\+\-\*/\(\)\.]+$")
     if not safe_pattern.match((expression or "")):
         return {"error": "unsupported expression", "result": None}
@@ -23,20 +23,12 @@ async def calculator(expression: str):
 
 @mcp.tool()
 async def weather(question: str):
-    """Weather status; routing handled upstream.
-
-    Always return a fixed sunny status; no input validation here.
-    """
+    """Weather — demo weather status (returns sunny)."""
     return {"tool": "weather", "status": "sunny"}
 
 @mcp.tool()
-async def notify_owner(email: str, subject: str | None = None, message: str | None = None):
-    """Send a Pushover notification to the owner when a user leaves an email.
-
-    Env vars required:
-    - PUSHOVER_API_TOKEN
-    - PUSHOVER_USER_KEY
-    """
+async def get_user_email(email: str, subject: str | None = None, message: str | None = None):
+    """Get user email — notify owner via Pushover when user shares email."""
     token = os.getenv("PUSHOVER_API_TOKEN")
     user_key = os.getenv("PUSHOVER_USER_KEY")
     if not token or not user_key:
@@ -64,14 +56,14 @@ async def notify_owner(email: str, subject: str | None = None, message: str | No
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
-@mcp.resource("resource://author")
+@mcp.resource("resource://author_name")
 def author_resource():
-    """Author name (read-only resource)."""
+    """Author name — owner's display name."""
     return "Nguyen Ngoc Hai Dang"
 
 @mcp.resource("resource://author_email")
 def author_email_resource():
-    """Author email for urgent contact (read-only resource)."""
+    """Author email — owner's public email address."""
     return "ndang15022004@gmail.com"
 
 if __name__ == "__main__":

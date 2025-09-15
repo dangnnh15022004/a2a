@@ -1,14 +1,14 @@
 from typing import Any, Dict, List
 
 
-def format_chat_history(chat_history: List[Dict[str, Any]] | None, max_messages: int = 6, with_prefix: bool = True) -> str:
+def format_chat_history(chat_history: List[Dict[str, Any]] | None, max_messages: int = 2, with_prefix: bool = True) -> str:
     """Format chat history for various uses.
-    
+
     Args:
         chat_history: List of message dicts with 'role' and 'content' keys
-        max_messages: Maximum number of recent messages to include (default: 6)
+        max_messages: Maximum number of recent messages to include (default: 2)
         with_prefix: Whether to add "Recent conversation:" prefix (default: True)
-    
+
     Returns:
         Formatted string ready for use
     """
