@@ -1,7 +1,7 @@
 from mcp.server.fastmcp import FastMCP
 from dotenv import load_dotenv
-from pinecone_utils import get_vectorstore
 import os
+from pinecone_utils import get_vectorstore
 
 load_dotenv()
 
@@ -11,11 +11,11 @@ load_dotenv()
 mcp = FastMCP("rag-private-tools")
 
 @mcp.tool()
-async def vector_search(query: str, chat_history: list | None = None, top_k: int = 2):
+async def vector_search(query: str, chat_history: list | None = None):
     """Vector search — similarity retrieval for private company documents."""
-    effective_query = query or ""
-
-    k = int(top_k) if isinstance(top_k, int) and top_k > 0 else 2
+    # Force top_k=2 regardless of LLM input
+    effective_query = query
+    k = 2
     try:
         # Lazy initialization of vectorstore
         vectorstore = get_vectorstore()

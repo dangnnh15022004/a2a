@@ -32,31 +32,31 @@ _embeddings = None
 _vectorstore = None
 _index_name = None
 
-def _get_pinecone_client():
+def get_pinecone_client():
     """Lazy initialization of Pinecone client."""
     global _pc
     if _pc is None:
         _pc = Pinecone(api_key=os.getenv("PINECONE_API_KEY"))
     return _pc
 
-def _get_embeddings():
+def get_embeddings():
     """Lazy initialization of embeddings."""
     global _embeddings
     if _embeddings is None:
         _embeddings = HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
     return _embeddings
 
-def _get_index_name():
+def get_index_name():
     """Get index name from environment."""
     global _index_name
     if _index_name is None:
         _index_name = os.getenv("PINECONE_INDEX_NAME", "rag")
     return _index_name
 
-def _ensure_index_exists():
+def ensure_index_exists():
     """Ensure Pinecone index exists, create if needed."""
-    pc = _get_pinecone_client()
-    index_name = _get_index_name()
+    pc = get_pinecone_client()
+    index_name = get_index_name()
     
     if index_name not in pc.list_indexes().names():
         pc.create_index(
@@ -72,25 +72,23 @@ def _ensure_index_exists():
     else:
         print(f"Index '{index_name}' đã tồn tại.")
 
-def _get_vectorstore():
-    """Lazy initialization of vectorstore."""
+def get_vectorstore():
+    """Lazy initialization of vectorstore (public API)."""
     global _vectorstore
     if _vectorstore is None:
         # Ensure index exists first
-        _ensure_index_exists()
+        ensure_index_exists()
         
         # Initialize vectorstore
         _vectorstore = PineconeVectorStore(
-            index_name=_get_index_name(),
-            embedding=_get_embeddings()
+            index_name=get_index_name(),
+            embedding=get_embeddings()
         )
-        print(f"Vectorstore đã được khởi tạo với index '{_get_index_name()}'")
+        print(f"Vectorstore đã được khởi tạo với index '{get_index_name()}'")
     return _vectorstore
 
-# For backward compatibility
-def get_vectorstore():
-    """Public function to get vectorstore with lazy initialization."""
-    return _get_vectorstore()
+# For backward compatibility: previously there was a private _get_vectorstore
+# Now get_vectorstore performs lazy initialization directly.
 
 # 2) SEMANTIC CHUNKING
 from langchain_experimental.text_splitter import SemanticChunker
@@ -98,7 +96,7 @@ from langchain_experimental.text_splitter import SemanticChunker
 def build_semantic_chunker():
     """Khởi tạo SemanticChunker với tham số an toàn."""
     return SemanticChunker(
-        embeddings=_get_embeddings(),
+        embeddings=get_embeddings(),
         buffer_size=5,
         breakpoint_threshold_type="gradient",
         breakpoint_threshold_amount=0.75,
@@ -109,7 +107,7 @@ def build_semantic_chunker():
 # Lazy initialization of semantic chunker
 _semantic_chunker = None
 
-def _get_semantic_chunker():
+def get_semantic_chunker():
     """Lazy initialization of semantic chunker."""
     global _semantic_chunker
     if _semantic_chunker is None:
@@ -133,10 +131,10 @@ def load_and_split_document(file_path: str) -> List[Document]:
 
     # Sử dụng semantic chunking
     splits: List[Document] = []
-    semantic_chunker = _get_semantic_chunker()
+    semantic_chunker = get_semantic_chunker()
     for doc in documents:
         # Làm sạch text trước khi chunk để tránh dính chữ khi trích xuất từ PDF
-        cleaned_text = _clean_text(doc.page_content)
+        cleaned_text = clean_text(doc.page_content)
         text_chunks = semantic_chunker.split_text(cleaned_text)
         for i, chunk in enumerate(text_chunks):
             new_doc = Document(
@@ -149,7 +147,7 @@ def load_and_split_document(file_path: str) -> List[Document]:
     splits = [d for d in splits if d.page_content]
     return splits
 
-def _clean_text(text: str) -> str:
+def clean_text(text: str) -> str:
     """Chuẩn hóa và làm sạch text từ PDF để hạn chế lỗi dính chữ.
 
     - Chuẩn hóa unicode (NFKC)
@@ -182,7 +180,7 @@ def _clean_text(text: str) -> str:
 # 4) INDEX / DELETE VỚI PINECONE
 def index_document_to_pinecone(file_path: str, file_id: int) -> bool:
     """Đọc → chunk → chuẩn hóa metadata → thêm vào Pinecone."""
-    vectorstore = _get_vectorstore()
+    vectorstore = get_vectorstore()
     if vectorstore is None:
         print("Vectorstore chưa được khởi tạo.")
         return False
@@ -195,7 +193,7 @@ def index_document_to_pinecone(file_path: str, file_id: int) -> bool:
 
         # Chuẩn hóa metadata cho mỗi chunk trước khi index
         for j, split in enumerate(splits):
-            split.metadata = _normalize_metadata(
+            split.metadata = normalize_metadata(
                 raw_meta=(split.metadata or {}),
                 file_path=os.path.abspath(file_path),
                 file_id=file_id,
@@ -214,7 +212,7 @@ def delete_doc_from_pinecone(file_id: int) -> bool:
     """
     Xóa tài liệu từ Pinecone theo file_id.
     """
-    vectorstore = _get_vectorstore()
+    vectorstore = get_vectorstore()
     if vectorstore is None:
         print("Vectorstore chưa được khởi tạo.")
         return False
@@ -227,7 +225,7 @@ def delete_doc_from_pinecone(file_id: int) -> bool:
         print(f"Error khi xóa tài liệu với file_id {file_id} từ Pinecone: {str(e)}")
         return False
 
-def _normalize_metadata(raw_meta: dict, file_path: str, file_id: int, chunk_index: int) -> dict:
+def normalize_metadata(raw_meta: dict, file_path: str, file_id: int, chunk_index: int) -> dict:
     """Chuẩn hóa metadata: chỉ giữ trường hữu ích và bổ sung trường chuẩn hệ thống."""
     whitelist_keys = {
         'page',        # int
