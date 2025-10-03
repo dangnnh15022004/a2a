@@ -174,3 +174,4 @@ http://127.0.0.1:8000/generated_project/index.html
 - If tools fail with XML-like tool call output, ensure prompts instruct JSON tool calls only.
 - For persistent memory, wire a LangGraph checkpointer (e.g., MemorySaver, Postgres) as needed.
 - The repo includes log files for development traceability; exclude them for production.
+# a2a-mcp
