@@ -1,8 +1,8 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException
-from pydantic_models import QueryInput, QueryResponse, DocumentInfo, DeleteFileRequest
+from utilities.database.pydantic_models import QueryInput, QueryResponse, DocumentInfo, DeleteFileRequest
 from agents.host_agent.agent import HostAgent
-from db_utils import insert_application_logs, get_chat_history, get_all_documents, insert_document_record, delete_document_record
-from pinecone_utils import index_document_to_pinecone, delete_doc_from_pinecone
+from utilities.database.db_utils import insert_application_logs, get_chat_history, get_all_documents, insert_document_record, delete_document_record
+from utilities.database.pinecone_utils import index_document_to_pinecone, delete_doc_from_pinecone
 import os
 import uuid
 import logging
@@ -12,9 +12,9 @@ import os
 import shutil
 from contextlib import asynccontextmanager
 import asyncio
+from utilities.settings import LOG_PATH, LOG_LEVEL
 
-LOG_PATH = os.path.join(os.path.dirname(__file__), 'app.log')
-logging.basicConfig(filename=LOG_PATH, level=logging.INFO)
+logging.basicConfig(filename=LOG_PATH, level=LOG_LEVEL)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI): 

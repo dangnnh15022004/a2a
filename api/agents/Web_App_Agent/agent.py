@@ -11,7 +11,13 @@ from langgraph.graph import StateGraph
 from dotenv import load_dotenv
 
 from agents.Web_App_Agent.states import *
-from utilities.common.file_loader import load_instructions_file
+from agents.Web_App_Agent.instructions import (
+    CREATE_PROJECT_PLAN_INSTRUCTION,
+    CREATE_TASK_BREAKDOWN_INSTRUCTION,
+    CODER_EXECUTION_INSTRUCTION,
+    WEB_AGENT_DESCRIPTION,
+    WEB_AGENT_SYSTEM_INSTRUCTION,
+)
 
 # Load environment variables (e.g., GROQ_API_KEY) before initializing model
 load_dotenv()
@@ -29,8 +35,8 @@ class WebAgent:
         self._init_lock = asyncio.Lock()
         self._initialized = False
         self._mcp_tools = None
-        self.description = load_instructions_file("agents/Web_App_Agent/description.txt")
-        self.instructions = load_instructions_file("agents/Web_App_Agent/instructions.txt")
+        self.description = WEB_AGENT_DESCRIPTION
+        self.instructions = WEB_AGENT_SYSTEM_INSTRUCTION
 
     async def initialize(self):
         if self._initialized:
@@ -97,7 +103,7 @@ class WebAgent:
 
 def planner_agent(state: dict) -> dict:
     user_prompt = state["user_prompt"]
-    base = load_instructions_file("agents/Web_App_Agent/planner_instructions.txt")
+    base = CREATE_PROJECT_PLAN_INSTRUCTION
     prompt = f"{base}\n\nUser request:\n{user_prompt}\n"
     resp = llm.with_structured_output(Plan, method="json_schema").invoke(
         prompt
@@ -112,7 +118,7 @@ def planner_agent(state: dict) -> dict:
 
 def architect_agent(state: dict) -> dict:
     plan: Plan = state["plan"]
-    base = load_instructions_file("agents/Web_App_Agent/architect_instructions.txt")
+    base = CREATE_TASK_BREAKDOWN_INSTRUCTION
     prompt = f"{base}\n\nProject Plan:\n{plan.model_dump_json()}\n"
     resp = llm.with_structured_output(TaskPlan, method="json_schema").invoke(
         prompt
@@ -147,7 +153,7 @@ async def coder_agent(state: dict) -> dict:
     tool_names = [getattr(t, "name", "unknown") for t in coder_tools]
     tools_info = f"AVAILABLE TOOLS: {', '.join(tool_names)}\n"
 
-    system_prompt = load_instructions_file("agents/Web_App_Agent/coder_instructions.txt")
+    system_prompt = CODER_EXECUTION_INSTRUCTION
     user_prompt = (
         f"Task: {task.task_description}\n"
         f"File: {task.filepath}\n"

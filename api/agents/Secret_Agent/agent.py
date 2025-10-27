@@ -6,7 +6,10 @@ from typing import Any, Dict, Optional, List
 from collections.abc import AsyncIterable
 import asyncio
 from dotenv import load_dotenv
-from utilities.common.file_loader import load_instructions_file
+from agents.Secret_Agent.instructions import (
+    SECRET_AGENT_DESCRIPTION,
+    SECRET_AGENT_SYSTEM_INSTRUCTION,
+)
 
 load_dotenv()
 
@@ -17,8 +20,8 @@ class SecretAgent:
     def __init__(self) -> None:
         self._init_lock = asyncio.Lock()
         self._initialized = False
-        self.description = load_instructions_file("agents/Secret_Agent/description.txt")
-        self.instructions = load_instructions_file("agents/Secret_Agent/instructions.txt")
+        self.description = SECRET_AGENT_DESCRIPTION
+        self.instructions = SECRET_AGENT_SYSTEM_INSTRUCTION
 
     async def initialize(self) -> None:
         if self._initialized:
@@ -30,12 +33,12 @@ class SecretAgent:
                 {
                     "public": {
                         "command": "python",
-                        "args": ["-m", "utilities.mcp.mcp_server_public"],
+                        "args": ["-m", "agents.Secret_Agent.mcp_server_public"],
                         "transport": "stdio",
                     },
                     "private": {
                         "command": "python",
-                        "args": ["-m", "utilities.mcp.mcp_server_private"],
+                        "args": ["-m", "agents.Secret_Agent.mcp_server_private"],
                         "transport": "stdio",
                     },
                 }

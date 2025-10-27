@@ -1,7 +1,7 @@
 from mcp.server.fastmcp import FastMCP
 from dotenv import load_dotenv
 import os
-from pinecone_utils import get_vectorstore
+from utilities.database.pinecone_utils import get_vectorstore
 
 load_dotenv()
 

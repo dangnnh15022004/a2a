@@ -3,7 +3,10 @@ import json
 from typing import Any
 from uuid import uuid4
 
-from utilities.common.file_loader import load_instructions_file
+from agents.host_agent.instructions import (
+    HOST_AGENT_SYSTEM_INSTRUCTION,
+    HOST_AGENT_DESCRIPTION,
+)
 
 from langgraph.graph import StateGraph, START, END, MessagesState
 from langgraph.prebuilt import ToolNode
@@ -25,8 +28,8 @@ class HostAgent:
     """
 
     def __init__(self):
-        self.system_instruction = load_instructions_file("agents/host_agent/instructions.txt")
-        self.description = load_instructions_file("agents/host_agent/description.txt")
+        self.system_instruction = HOST_AGENT_SYSTEM_INSTRUCTION
+        self.description = HOST_AGENT_DESCRIPTION
         self._checkpointer = MemorySaver()
         self._graph = None
 
@@ -42,7 +45,7 @@ class HostAgent:
         mcp_client = MultiServerMCPClient({
             "host_router": {
                 "command": "python",
-                "args": ["-m", "utilities.mcp.mcp_server_host"],
+                "args": ["-m", "agents.host_agent.mcp_server_host"],
                 "transport": "stdio",
             }
         })
